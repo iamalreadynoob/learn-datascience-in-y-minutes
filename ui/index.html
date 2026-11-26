@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learn Data Science in Y Minutes</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/styles/github.min.css">
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<style>
+  :root { --fg: #222; --muted: #666; --line: #e3e3e3; --accent: #0a6ebd; --code-bg: #f7f7f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--fg); font: 16px/1.55 Georgia, "Times New Roman", serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  header { border-bottom: 1px solid var(--line); padding: 14px 24px; }
+  header a { color: var(--fg); font-size: 22px; }
+  header a span { color: var(--accent); }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px; }
+
+  /* Home */
+  .tagline { color: var(--muted); margin-top: 0; }
+  table.modules { width: 100%; border-collapse: collapse; }
+  table.modules td, table.modules th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.modules th { font-weight: normal; color: var(--muted); font-size: 14px; }
+  table.modules td.name { font-size: 18px; white-space: nowrap; }
+  table.modules td.ver { white-space: nowrap; font-family: monospace; }
+
+  /* Module page */
+  .layout { display: grid; grid-template-columns: 260px 1fr; gap: 32px; }
+  nav.side { position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow-y: auto; font-size: 14px; }
+  nav.side select { width: 100%; padding: 4px; margin: 6px 0 12px; font: inherit; }
+  nav.side h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  nav.side a { display: block; padding: 3px 8px; border-radius: 4px; color: var(--fg); }
+  nav.side a small { display: block; color: var(--muted); font-family: monospace; font-size: 11px; }
+  nav.side a.active { background: #e8f1fa; color: var(--accent); }
+  .content { min-width: 0; }
+  .content h1.title { margin: 0 0 4px; font-weight: normal; }
+  .meta { color: var(--muted); margin: 0 0 16px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 4px; padding: 14px; overflow-x: auto; font-size: 14px; line-height: 1.45; }
+  pre code.hljs { background: none; padding: 0; }
+  code { font-family: Menlo, Consolas, monospace; }
+  :not(pre) > code { background: var(--code-bg); padding: 1px 4px; border-radius: 3px; font-size: 90%; }
+  .md table { border-collapse: collapse; margin: 12px 0; display: block; overflow-x: auto; }
+  .md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  .md th { background: var(--code-bg); }
+  .chunk { border-top: 2px solid var(--line); padding-top: 8px; margin-top: 24px; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } nav.side { position: static; max-height: none; } }
+</style>
+</head>
+<body>
+<header><a href="#/">Learn <span>Data Science</span> in Y Minutes</a></header>
+<main id="app">Loading…</main>
+
+<script>
+const app = document.getElementById("app");
+let modules = [];
+
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const md = (text) => (window.marked ? marked.parse(text) : `<pre>${esc(text)}</pre>`);
+const highlight = (root) => window.hljs && root.querySelectorAll("pre code").forEach((el) => hljs.highlightElement(el));
+const fetchText = async (path) => {
+  const res = await fetch("/files/" + path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.text();
+};
+
+// Routes: #/  |  #/<module>  |  #/<module>/<version>/<file>
+async function route() {
+  const [name, version, file] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const mod = modules.find((m) => m.name === name);
+  if (!mod) return renderHome();
+  const ver = mod.versions.find((v) => v.version === version);
+  if (!ver || !file) {
+    location.replace(`#/${mod.name}/${mod.versions[0].version}/README.md`);
+    return;
+  }
+  await renderModule(mod, ver, file);
+}
+
+function renderHome() {
+  document.title = "Learn Data Science in Y Minutes";
+  const rows = modules.map((m) => {
+    const latest = m.versions[0];
+    const sheets = latest.files.filter((f) => f.name.endsWith(".py")).length;
+    return `<tr>
+      <td class="name"><a href="#/${m.name}">${esc(m.name)}</a></td>
+      <td class="ver">${esc(latest.version)}</td>
+      <td>${window.marked ? marked.parseInline(m.overview) : esc(m.overview)}<br><small>${sheets} cheat sheets</small></td>
+    </tr>`;
+  }).join("");
+  app.innerHTML = `
+    <p class="tagline">Cheat sheets for Python data science modules. Each cheat sheet is one Python file
+    that you read from top to bottom and also run. Results show as <code># =&gt;</code> comments.</p>
+    <table class="modules"><tr><th>Module</th><th>Latest</th><th>Overview</th></tr>${rows}</table>`;
+}
+
+function sidebar(mod, ver, file) {
+  const link = (name, title, sub) =>
+    `<a href="#/${mod.name}/${ver.version}/${name}" class="${name === file ? "active" : ""}">${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ""}</a>`;
+  const files = ver.files;
+  const sheets = files.filter((f) => f.name.endsWith(".py"));
+  const options = mod.versions.map((v) =>
+    `<option ${v === ver ? "selected" : ""}>${esc(v.version)}</option>`).join("");
+  return `<nav class="side">
+    <strong>${esc(mod.name)}</strong>
+    <select id="version" aria-label="Version">${options}</select>
+    <h3>Documentation</h3>
+    ${link("README.md", "README")}
+    ${files.some((f) => f.name === "UPDATES.md") ? link("UPDATES.md", "Updates") : ""}
+    ${files.some((f) => f.name === "chunks.json") ? link("chunks.json", "RAG chunks", "chunks.json") : ""}
+    <h3>Cheat sheets (${sheets.length})</h3>
+    ${sheets.map((f) => link(f.name, f.title, f.name)).join("")}
+  </nav>`;
+}
+
+async function renderModule(mod, ver, file) {
+  const base = `${mod.name}/versions/${ver.version}/`;
+  const path = file === "README.md" ? `${mod.name}/README.md` : base + file;
+  let body;
+  try {
+    const text = await fetchText(path);
+    body = file.endsWith(".py") ? renderSheet(mod, ver, file, path, text)
+      : file === "chunks.json" ? renderChunks(path, JSON.parse(text))
+      : `<div class="md">${md(text)}</div>`;
+  } catch (err) {
+    body = `<p>Could not load <code>${esc(path)}</code>: ${esc(String(err))}</p>`;
+  }
+  document.title = `${mod.name} ${ver.version} · ${file}`;
+  app.innerHTML = `<div class="layout">${sidebar(mod, ver, file)}<div class="content">${body}</div></div>`;
+  const content = app.querySelector(".content");
+  fixLinks(content, mod, ver, path);
+  highlight(content);
+  document.getElementById("version").onchange = (e) => {
+    const next = mod.versions.find((v) => v.version === e.target.value);
+    const keep = file === "README.md" || next.files.some((f) => f.name === file);
+    location.hash = `#/${mod.name}/${next.version}/${keep ? file : "README.md"}`;
+  };
+  window.scrollTo(0, 0);
+}
+
+// Like a learnxinyminutes page: title, a link to the file, then the file as it is.
+function renderSheet(mod, ver, file, path, text) {
+  const title = (text.match(/^"""Learn (.+?) in Y minutes/m) || [, mod.name])[1];
+  return `<h1 class="title">Learn ${esc(title)} in Y minutes</h1>
+    <p class="meta">${esc(mod.name)} ${esc(ver.version)} · Get the code:
+      <a href="/files/${path}" download="${esc(file)}">${esc(file)}</a></p>
+    <pre><code class="language-python">${esc(text)}</code></pre>`;
+}
+
+function renderChunks(path, chunks) {
+  const specs = chunks[0] ? chunks[0].specs : {};
+  const items = chunks.map((c) => `<div class="chunk md">${md(c.text)}</div>`).join("");
+  return `<h1 class="title">RAG chunks</h1>
+    <p class="meta">${chunks.length} chunks · kind <code>${esc(chunks[0]?.kind || "")}</code> ·
+      specs <code>${esc(JSON.stringify(specs))}</code> ·
+      <a href="/files/${path}" download="chunks.json">chunks.json</a></p>${items}`;
+}
+
+// Point the relative links of a Markdown file to pages of this site, and turn
+// `file.py` names into links to that cheat sheet.
+function fixLinks(root, mod, ver, path) {
+  const dir = new URL(path, "http://x/");
+  root.querySelectorAll(".md a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (/^https?:/.test(href)) { a.target = "_blank"; a.rel = "noopener"; return; }
+    if (href.startsWith("#")) return;
+    const target = decodeURIComponent(new URL(href, dir).pathname.slice(1));
+    const m = target.match(/^([^/]+)\/versions\/([^/]+)\/?(.*)$/);
+    if (m) a.href = `#/${m[1]}/${m[2]}/${m[3] || "hello.py"}`;
+    else if (/^[^/]+\/(README\.md)?$/.test(target)) a.href = `#/${target.split("/")[0]}/${ver.version}/README.md`;
+  });
+  const names = new Set(ver.files.map((f) => f.name));
+  root.querySelectorAll(".md :not(pre) > code").forEach((code) => {
+    if (!names.has(code.textContent) || code.closest("a")) return;
+    const a = document.createElement("a");
+    a.href = `#/${mod.name}/${ver.version}/${code.textContent}`;
+    code.replaceWith(a);
+    a.appendChild(code);
+  });
+}
+
+window.addEventListener("hashchange", route);
+fetch("/api/index").then((r) => r.json()).then((data) => { modules = data; route(); })
+  .catch((err) => { app.textContent = "Could not load /api/index: " + err; });
+</script>
+</body>
+</html>
